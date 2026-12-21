@@ -13,6 +13,13 @@ import (
 	"github.com/yteraoka/stel/internal/source"
 )
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func fakeSource(dir string) source.Source {
 	return source.Source{
 		ID: "fake", Name: "Test", Desc: "fake source",
@@ -76,7 +83,7 @@ func view(m *Model) string { return ansi.Strip(m.View().Content) }
 func setup(t *testing.T, dryRun bool) (*Model, string) {
 	dir := t.TempDir()
 	for _, n := range []string{"a", "b", "c"} {
-		os.WriteFile(filepath.Join(dir, n), []byte(n), 0o644)
+		must(t, os.WriteFile(filepath.Join(dir, n), []byte(n), 0o644))
 	}
 	m := New(context.Background(), []source.Source{fakeSource(dir)}, dryRun)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
