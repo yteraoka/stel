@@ -55,8 +55,8 @@ func ghqRepos(ctx context.Context) (string, []string, error) {
 func ghqSource() Source {
 	return Source{
 		ID:   "ghq",
-		Name: "ghq リポジトリ",
-		Desc: "$(ghq root) 配下の大きなリポジトリ (10MB 以上)。未コミット・未 push の変更があるものは警告表示",
+		Name: "ghq repositories",
+		Desc: "Large repositories (10 MB+) under $(ghq root). Repositories with uncommitted/unpushed changes are flagged",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			root, repos, err := ghqRepos(ctx)
 			if err != nil {
@@ -73,7 +73,7 @@ func ghqSource() Source {
 						Name:   name,
 						Path:   repo,
 						Size:   DiskUsage(ctx, repo),
-						Action: "リポジトリのディレクトリを削除 (ghq get で再取得可能)",
+						Action: "remove repository directory (re-clone with ghq get)",
 					}
 					if it.Size >= minRepoSize {
 						it.Note, it.Warn = gitState(ctx, repo)
@@ -104,16 +104,16 @@ func ghqSource() Source {
 // gitState returns a description of local-only changes in a repository.
 func gitState(ctx context.Context, repo string) (string, bool) {
 	if !exists(filepath.Join(repo, ".git")) {
-		return "git リポジトリではない", true
+		return "not a git repository", true
 	}
 	var notes []string
 	if out, err := output(ctx, repo, "git", "status", "--porcelain"); err == nil && strings.TrimSpace(out) != "" {
 		n := len(strings.Split(strings.TrimSpace(out), "\n"))
-		notes = append(notes, fmt.Sprintf("未コミット %d", n))
+		notes = append(notes, fmt.Sprintf("uncommitted %d", n))
 	}
 	if out, err := output(ctx, repo, "git", "log", "--branches", "--not", "--remotes", "--oneline"); err == nil && strings.TrimSpace(out) != "" {
 		n := len(strings.Split(strings.TrimSpace(out), "\n"))
-		notes = append(notes, fmt.Sprintf("未push %d", n))
+		notes = append(notes, fmt.Sprintf("unpushed %d", n))
 	}
 	if out, err := output(ctx, repo, "git", "stash", "list"); err == nil && strings.TrimSpace(out) != "" {
 		n := len(strings.Split(strings.TrimSpace(out), "\n"))

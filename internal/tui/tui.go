@@ -262,7 +262,7 @@ func (m *Model) startDelete() (tea.Model, tea.Cmd) {
 	idx := m.selectedIndexes()
 	if m.dryRun {
 		n, size := c.selection()
-		m.message = fmt.Sprintf("[dry-run] %d 件 (%s) は削除していません", n, source.FormatSize(size))
+		m.message = fmt.Sprintf("[dry-run] %s not deleted (%s)", plural(n, "item"), source.FormatSize(size))
 		c.selected = map[int]bool{}
 		m.mode = modeItems
 		return m, nil
@@ -281,7 +281,7 @@ func (m *Model) deleteNext() tea.Cmd {
 	return func() tea.Msg {
 		var err error
 		if it.Delete == nil {
-			err = fmt.Errorf("削除方法が定義されていません")
+			err = fmt.Errorf("no delete method defined")
 		} else {
 			err = it.Delete(ctx)
 		}
@@ -303,9 +303,9 @@ func (m *Model) onDeleted(msg deletedMsg) (tea.Model, tea.Cmd) {
 		return m, m.deleteNext()
 	}
 	m.mode = modeItems
-	m.message = fmt.Sprintf("%d 件を処理, 約 %s 解放", m.done-len(m.failed), source.FormatSize(m.freed))
+	m.message = fmt.Sprintf("Deleted %s, freed about %s", plural(m.done-len(m.failed), "item"), source.FormatSize(m.freed))
 	if len(m.failed) > 0 {
-		m.message += fmt.Sprintf(", %d 件失敗:\n  %s", len(m.failed), strings.Join(m.failed, "\n  "))
+		m.message += fmt.Sprintf(", %d failed:\n  %s", len(m.failed), strings.Join(m.failed, "\n  "))
 	}
 	return m, m.scan(m.cursor)
 }
@@ -388,7 +388,7 @@ func padLeft(s string, w int) string {
 
 func (m *Model) viewCategories() string {
 	var b strings.Builder
-	b.WriteString(m.header("不要ファイルのクリーンアップ") + "\n\n")
+	b.WriteString(m.header("clean up unneeded files") + "\n\n")
 
 	h := m.listHeight()
 	m.coffset = scroll(m.cursor, m.coffset, h)
@@ -408,19 +408,19 @@ func (m *Model) viewCategories() string {
 		var status string
 		switch {
 		case c.scanning && !c.scanned:
-			status = dimStyle.Render(m.spinner() + " スキャン中...")
+			status = dimStyle.Render(m.spinner() + " scanning...")
 		case c.err != nil:
-			status = errStyle.Render(fit("エラー: "+c.err.Error(), max(10, m.width-nameW-6)))
+			status = errStyle.Render(fit("error: "+c.err.Error(), max(10, m.width-nameW-6)))
 		case len(c.items) == 0:
-			status = dimStyle.Render(padLeft("-", 10) + "  対象なし")
+			status = dimStyle.Render(padLeft("-", 10) + "  nothing to clean")
 		default:
 			size := sizeStyle.Render(padLeft(source.FormatSize(source.Reclaimable(c.items)), 10))
-			status = size + dimStyle.Render(fmt.Sprintf("  %d 件", len(c.items)))
+			status = size + dimStyle.Render("  "+plural(len(c.items), "item"))
 			if c.scanning {
 				status += " " + dimStyle.Render(m.spinner())
 			}
 			if n, sz := c.selection(); n > 0 {
-				status += selectedStyle.Render(fmt.Sprintf("  (選択 %d 件 %s)", n, source.FormatSize(sz)))
+				status += selectedStyle.Render(fmt.Sprintf("  (selected %d, %s)", n, source.FormatSize(sz)))
 			}
 		}
 		b.WriteString(prefix + name + " " + status + "\n")
@@ -430,12 +430,12 @@ func (m *Model) viewCategories() string {
 	}
 	b.WriteString("\n")
 	b.WriteString(dimStyle.Render(fit(m.cats[m.cursor].src.Desc, m.width)) + "\n")
-	totalLine := "合計 (カテゴリ間の重複を含む): " + sizeStyle.Render(source.FormatSize(total))
+	totalLine := "Total (may overlap across categories): " + sizeStyle.Render(source.FormatSize(total))
 	if m.anyScanning() {
-		totalLine += dimStyle.Render(" (スキャン中) " + m.spinner())
+		totalLine += dimStyle.Render(" (scanning) " + m.spinner())
 	}
 	b.WriteString(totalLine + "\n")
-	b.WriteString(helpStyle.Render("↑/↓ 移動  enter 開く  r 再スキャン  R 全て再スキャン  q 終了"))
+	b.WriteString(helpStyle.Render("↑/↓ move  enter open  r rescan  R rescan all  q quit"))
 	return b.String()
 }
 
@@ -444,7 +444,7 @@ func (m *Model) viewItems() string {
 	var b strings.Builder
 	sub := c.src.Name
 	if c.scanning {
-		sub += " " + dimStyle.Render(m.spinner()+" スキャン中...")
+		sub += " " + dimStyle.Render(m.spinner()+" scanning...")
 	}
 	b.WriteString(m.header(sub) + "\n")
 	b.WriteString(dimStyle.Render(fit(c.src.Desc, m.width)) + "\n")
@@ -452,10 +452,10 @@ func (m *Model) viewItems() string {
 	h := m.listHeight() - 1
 	switch {
 	case c.err != nil:
-		b.WriteString(errStyle.Render("エラー: "+c.err.Error()) + "\n")
+		b.WriteString(errStyle.Render("error: "+c.err.Error()) + "\n")
 		h--
 	case len(c.items) == 0 && c.scanned:
-		b.WriteString(dimStyle.Render("削除対象はありません") + "\n")
+		b.WriteString(dimStyle.Render("Nothing to clean") + "\n")
 		h--
 	}
 	m.icursor = min(m.icursor, max(0, len(c.items)-1))
@@ -511,12 +511,12 @@ func (m *Model) viewItems() string {
 		b.WriteString("\n")
 	}
 	n, size := c.selection()
-	status := fmt.Sprintf("選択: %d 件 / %s", n, source.FormatSize(size))
+	status := fmt.Sprintf("Selected: %s / %s", plural(n, "item"), source.FormatSize(size))
 	if n > 0 {
 		status = selectedStyle.Render(status)
 	}
 	if m.mode == modeDeleting {
-		status = warnStyle.Render(fmt.Sprintf("%s 削除中... (%d/%d) %s", m.spinner(), m.done+1, m.done+len(m.queue), c.items[m.queue[0]].Name))
+		status = warnStyle.Render(fmt.Sprintf("%s deleting... (%d/%d) %s", m.spinner(), m.done+1, m.done+len(m.queue), c.items[m.queue[0]].Name))
 	}
 	b.WriteString(status + "\n")
 	if m.message != "" {
@@ -528,7 +528,7 @@ func (m *Model) viewItems() string {
 		}
 		b.WriteString(style.Render(m.message) + "\n")
 	}
-	b.WriteString(helpStyle.Render("space 選択  a 全選択  A 全解除  d 削除  r 再スキャン  esc 戻る"))
+	b.WriteString(helpStyle.Render("space select  a select all  A clear  d delete  r rescan  esc back"))
 	return b.String()
 }
 
@@ -538,16 +538,16 @@ func (m *Model) viewConfirm() string {
 	n, size := c.selection()
 
 	var lines []string
-	title := fmt.Sprintf("%s: %d 件 (%s) を削除しますか?", c.src.Name, n, source.FormatSize(size))
+	title := fmt.Sprintf("%s: Delete %s (%s)?", c.src.Name, plural(n, "item"), source.FormatSize(size))
 	if m.dryRun {
-		title = "[dry-run] " + title + " (実際には削除しません)"
+		title = "[dry-run] " + title + " (nothing will be deleted)"
 	}
 	lines = append(lines, lipgloss.NewStyle().Bold(true).Render(title), "")
 	maxRows := max(3, m.height-10)
 	w := max(20, m.width-8)
 	for k, i := range idx {
 		if k >= maxRows {
-			lines = append(lines, dimStyle.Render(fmt.Sprintf("... 他 %d 件", len(idx)-k)))
+			lines = append(lines, dimStyle.Render(fmt.Sprintf("... and %d more", len(idx)-k)))
 			break
 		}
 		it := c.items[i]
@@ -558,11 +558,18 @@ func (m *Model) viewConfirm() string {
 		lines = append(lines, fit(line, w))
 		lines = append(lines, dimStyle.Render(fit("            → "+it.Action, w)))
 	}
-	lines = append(lines, "", "y: 削除する  n: キャンセル")
+	lines = append(lines, "", "y: delete  n: cancel")
 	return m.header(c.src.Name) + "\n\n" + boxStyle.Render(strings.Join(lines, "\n"))
 }
 
 var homeDir = os.UserHomeDir
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, word)
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
 
 func shortHome(p string) string {
 	if h, err := homeDir(); err == nil && strings.HasPrefix(p, h+"/") {

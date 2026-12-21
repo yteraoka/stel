@@ -17,8 +17,8 @@ func downloadsSource() Source {
 	dir := homePath("Downloads")
 	return Source{
 		ID:   "downloads",
-		Name: "ダウンロード",
-		Desc: "~/Downloads 直下のファイルとフォルダ",
+		Name: "Downloads",
+		Desc: "Files and folders directly under ~/Downloads",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			entries, err := os.ReadDir(dir)
 			if err != nil {
@@ -30,7 +30,7 @@ func downloadsSource() Source {
 					continue
 				}
 				p := filepath.Join(dir, e.Name())
-				it := Item{Name: e.Name(), Path: p, Action: "ファイル削除", Delete: removeAllFn(p)}
+				it := Item{Name: e.Name(), Path: p, Action: "remove", Delete: removeAllFn(p)}
 				if fi, err := e.Info(); err == nil {
 					it.Note = age(fi.ModTime())
 				}
@@ -47,13 +47,13 @@ func age(t time.Time) string {
 	d := time.Since(t)
 	switch {
 	case d < 24*time.Hour:
-		return "今日"
+		return "today"
 	case d < 60*24*time.Hour:
-		return fmt.Sprintf("%d 日前", int(d.Hours()/24))
+		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 	case d < 2*365*24*time.Hour:
-		return fmt.Sprintf("%d ヶ月前", int(d.Hours()/24/30))
+		return fmt.Sprintf("%d months ago", int(d.Hours()/24/30))
 	default:
-		return fmt.Sprintf("%d 年前", int(d.Hours()/24/365))
+		return fmt.Sprintf("%d years ago", int(d.Hours()/24/365))
 	}
 }
 
@@ -65,20 +65,20 @@ func npmSource() Source {
 	return Source{
 		ID:   "npm",
 		Name: "npm",
-		Desc: "~/.npm のキャッシュ (_cacache は npm cache clean --force、それ以外はディレクトリ削除)",
+		Desc: "Caches in ~/.npm (_cacache via npm cache clean --force, others removed as directories)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			var items []Item
 			for _, name := range subdirs(dir) {
 				p := filepath.Join(dir, name)
-				it := Item{Name: name, Path: p, Action: "ディレクトリ削除", Delete: removeAllFn(p)}
+				it := Item{Name: name, Path: p, Action: "remove directory", Delete: removeAllFn(p)}
 				switch name {
 				case "_cacache":
-					it.Note = "パッケージキャッシュ"
+					it.Note = "package cache"
 					it.Action, it.Delete = cmdOrRemove(removeAllFn(p), "npm", "cache", "clean", "--force")
 				case "_npx":
-					it.Note = "npx の一時インストール"
+					it.Note = "temporary npx installs"
 				case "_logs":
-					it.Note = "ログ"
+					it.Note = "logs"
 				}
 				items = append(items, it)
 			}
@@ -94,7 +94,7 @@ func yarnSource() Source {
 	return Source{
 		ID:   "yarn",
 		Name: "yarn (berry)",
-		Desc: "~/.yarn/berry/cache のグローバルキャッシュ (必要になれば再ダウンロードされる)",
+		Desc: "Global cache in ~/.yarn/berry/cache (re-downloaded when needed)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			entries, err := os.ReadDir(dir)
 			if err != nil {
@@ -107,10 +107,10 @@ func yarnSource() Source {
 				return nil, nil
 			}
 			items := []Item{{
-				Name:   "グローバルキャッシュ",
+				Name:   "global cache",
 				Path:   dir,
-				Note:   fmt.Sprintf("%d ファイル", len(entries)),
-				Action: "キャッシュディレクトリの中身を削除",
+				Note:   fmt.Sprintf("%d files", len(entries)),
+				Action: "remove contents of the cache directory",
 				Delete: removeContentsFn(dir),
 			}}
 			fillSizes(ctx, items)
@@ -123,7 +123,7 @@ func miseSource() Source {
 	return Source{
 		ID:   "mise",
 		Name: "mise",
-		Desc: "どの設定ファイルからも参照されていないバージョン (mise ls --prunable) を mise uninstall で削除",
+		Desc: "Versions not used by any config (mise ls --prunable), removed with mise uninstall",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			if !hasCmd("mise") {
 				return nil, nil
@@ -163,7 +163,7 @@ func claudeSource() Source {
 	return Source{
 		ID:   "claude",
 		Name: "Claude Code",
-		Desc: "~/.local/share/claude/versions の古いバージョン (使用中のバージョンは削除不可)",
+		Desc: "Old versions in ~/.local/share/claude/versions (the version in use cannot be deleted)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			entries, err := os.ReadDir(dir)
 			if err != nil {
@@ -187,12 +187,12 @@ func claudeSource() Source {
 			for i, name := range names {
 				p := filepath.Join(dir, name)
 				rp, _ := filepath.EvalSymlinks(p)
-				it := Item{Name: name, Path: p, Action: "ファイル削除", Delete: removeAllFn(p)}
+				it := Item{Name: name, Path: p, Action: "remove", Delete: removeAllFn(p)}
 				if i == 0 {
-					it.Note = "最新"
+					it.Note = "latest"
 				}
 				if current[p] || current[rp] {
-					it.Locked, it.Note = true, "使用中"
+					it.Locked, it.Note = true, "in use"
 				}
 				items = append(items, it)
 			}
@@ -205,8 +205,8 @@ func claudeSource() Source {
 func ollamaSource() Source {
 	return Source{
 		ID:   "ollama",
-		Name: "Ollama モデル",
-		Desc: "ollama list のモデルを ollama rm で削除 (ollama サーバーの起動が必要)",
+		Name: "Ollama models",
+		Desc: "Models from ollama list, removed with ollama rm (the ollama server must be running)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			if !hasCmd("ollama") {
 				return nil, nil
@@ -234,7 +234,7 @@ func ollamaSource() Source {
 					Delete: runFn(home(), "ollama", "rm", f[0]),
 				}
 				if len(f) >= 4 {
-					it.Note = "更新: " + f[3]
+					it.Note = "modified " + f[3]
 				}
 				items = append(items, it)
 			}
@@ -261,7 +261,7 @@ func uvSource() Source {
 	return Source{
 		ID:   "uv",
 		Name: "uv",
-		Desc: "uv のキャッシュ (~/.cache/uv)。prune は未使用エントリのみ、clean は全削除",
+		Desc: "uv cache (~/.cache/uv). prune removes unused entries only, clean removes everything",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			dir := homePath(".cache", "uv")
 			if d := os.Getenv("UV_CACHE_DIR"); d != "" {
@@ -276,11 +276,11 @@ func uvSource() Source {
 			}
 			size := DiskUsage(ctx, dir)
 			if !hasCmd("uv") {
-				return []Item{{Name: "キャッシュ全体", Path: dir, Size: size, Action: "キャッシュディレクトリの中身を削除", Delete: removeContentsFn(dir)}}, nil
+				return []Item{{Name: "whole cache", Path: dir, Size: size, Action: "remove contents of the cache directory", Delete: removeContentsFn(dir)}}, nil
 			}
 			return []Item{
-				{Name: "uv cache clean (全削除)", Path: dir, Size: size, Action: "uv cache clean", Delete: runFn(home(), "uv", "cache", "clean")},
-				{Name: "uv cache prune (未使用分のみ)", Path: dir, Note: "削除量は実行するまで不明", Action: "uv cache prune", Delete: runFn(home(), "uv", "cache", "prune")},
+				{Name: "uv cache clean (everything)", Path: dir, Size: size, Action: "uv cache clean", Delete: runFn(home(), "uv", "cache", "clean")},
+				{Name: "uv cache prune (unused only)", Path: dir, Note: "size unknown until run", Action: "uv cache prune", Delete: runFn(home(), "uv", "cache", "prune")},
 			}, nil
 		},
 	}
@@ -290,7 +290,7 @@ func huggingfaceSource() Source {
 	return Source{
 		ID:   "huggingface",
 		Name: "Hugging Face",
-		Desc: "~/.cache/huggingface のモデル・データセット (hub) とその他のキャッシュ",
+		Desc: "Models and datasets (hub) and other caches in ~/.cache/huggingface",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			hfHome := homePath(".cache", "huggingface")
 			if d := os.Getenv("HF_HOME"); d != "" {
@@ -310,7 +310,7 @@ func huggingfaceSource() Source {
 				items = append(items, Item{
 					Name:   fmt.Sprintf("%s: %s", strings.TrimSuffix(kind, "s"), strings.ReplaceAll(repo, "--", "/")),
 					Path:   p,
-					Action: "ディレクトリ削除 (hf cache delete 相当)",
+					Action: "remove directory (same as hf cache delete)",
 					Delete: removeAllFn(p),
 				})
 			}
@@ -319,7 +319,7 @@ func huggingfaceSource() Source {
 				if p == hub {
 					continue
 				}
-				items = append(items, Item{Name: name + "/", Path: p, Note: "その他のキャッシュ", Action: "ディレクトリ削除", Delete: removeAllFn(p)})
+				items = append(items, Item{Name: name + "/", Path: p, Note: "other cache", Action: "remove directory", Delete: removeAllFn(p)})
 			}
 			fillSizes(ctx, items)
 			sortBySize(items)
@@ -332,7 +332,7 @@ func puppeteerSource() Source {
 	return Source{
 		ID:   "puppeteer",
 		Name: "Puppeteer",
-		Desc: "~/.cache/puppeteer にダウンロードされたブラウザ",
+		Desc: "Browsers downloaded to ~/.cache/puppeteer",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			dir := homePath(".cache", "puppeteer")
 			if d := os.Getenv("PUPPETEER_CACHE_DIR"); d != "" {
@@ -344,9 +344,9 @@ func puppeteerSource() Source {
 				sort.Slice(vers, func(i, j int) bool { return CompareVersions(vers[i], vers[j]) > 0 })
 				for i, v := range vers {
 					p := filepath.Join(dir, browser, v)
-					it := Item{Name: browser + "/" + v, Path: p, Action: "ディレクトリ削除", Delete: removeAllFn(p)}
+					it := Item{Name: browser + "/" + v, Path: p, Action: "remove directory", Delete: removeAllFn(p)}
 					if i == 0 {
-						it.Note = "最新"
+						it.Note = "latest"
 					}
 					items = append(items, it)
 				}
@@ -361,8 +361,8 @@ func puppeteerSource() Source {
 func goModSource() Source {
 	return Source{
 		ID:   "gomod",
-		Name: "Go モジュールキャッシュ",
-		Desc: "GOMODCACHE (~/go/pkg/mod)。go clean -modcache で全削除 (必要になれば再ダウンロード)",
+		Name: "Go module cache",
+		Desc: "GOMODCACHE (~/go/pkg/mod), removed with go clean -modcache (re-downloaded when needed)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			dir := homePath("go", "pkg", "mod")
 			if hasCmd("go") {
@@ -374,7 +374,7 @@ func goModSource() Source {
 				return nil, nil
 			}
 			action, del := cmdOrRemove(removeContentsFn(dir), "go", "clean", "-modcache")
-			items := []Item{{Name: "モジュールキャッシュ全体", Path: dir, Action: action, Delete: del}}
+			items := []Item{{Name: "whole module cache", Path: dir, Action: action, Delete: del}}
 			fillSizes(ctx, items)
 			return items, nil
 		},

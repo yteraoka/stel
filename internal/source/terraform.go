@@ -34,8 +34,8 @@ func terraformPluginCacheDir() (string, string) {
 func terraformCacheSource() Source {
 	return Source{
 		ID:   "terraform-cache",
-		Name: "Terraform provider キャッシュ",
-		Desc: "TF_PLUGIN_CACHE_DIR / ~/.terraformrc の plugin_cache_dir にある各 provider の最新以外のバージョン",
+		Name: "Terraform provider cache",
+		Desc: "Non-latest provider versions in TF_PLUGIN_CACHE_DIR or plugin_cache_dir of ~/.terraformrc",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			dir, from := terraformPluginCacheDir()
 			if dir == "" || !isDir(dir) {
@@ -56,8 +56,8 @@ func terraformCacheSource() Source {
 					it := Item{
 						Name:   name + " " + v,
 						Path:   p,
-						Note:   "最新: " + vers[0],
-						Action: "ディレクトリ削除",
+						Note:   "latest: " + vers[0],
+						Action: "remove directory",
 						Delete: func(context.Context) error {
 							if err := removeAll(p); err != nil {
 								return err
@@ -67,7 +67,7 @@ func terraformCacheSource() Source {
 						},
 					}
 					if i == 0 {
-						it.Locked, it.Note = true, fmt.Sprintf("最新 (%s で指定)", from)
+						it.Locked, it.Note = true, fmt.Sprintf("latest (cache dir from %s)", from)
 					}
 					items = append(items, it)
 				}
@@ -84,8 +84,8 @@ var skipWalkDirs = map[string]bool{".git": true, "node_modules": true, ".venv": 
 func terraformRepoSource() Source {
 	return Source{
 		ID:   "terraform-repo",
-		Name: "リポジトリ内の .terraform",
-		Desc: "$(ghq root) 配下の .terraform/providers (terraform init で再取得可能)",
+		Name: ".terraform in repositories",
+		Desc: ".terraform/providers under $(ghq root) (re-downloaded by terraform init)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			root := ghqRoot(ctx)
 			var items []Item
@@ -111,7 +111,7 @@ func terraformRepoSource() Source {
 					items = append(items, Item{
 						Name:   name,
 						Path:   prov,
-						Action: "ディレクトリ削除 (.terraform/providers)",
+						Action: "remove .terraform/providers",
 						Delete: removeAllFn(prov),
 					})
 				}

@@ -12,7 +12,7 @@ func xcodeSource() Source {
 	return Source{
 		ID:   "xcode",
 		Name: "Xcode DeviceSupport",
-		Desc: "~/Library/Developer/Xcode/*DeviceSupport の実機デバッグ用シンボル (接続時に再生成される)",
+		Desc: "Device debug symbols in ~/Library/Developer/Xcode/*DeviceSupport (regenerated when a device is connected)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			dirs, _ := filepath.Glob(homePath("Library", "Developer", "Xcode", "*DeviceSupport"))
 			var items []Item
@@ -22,7 +22,7 @@ func xcodeSource() Source {
 					items = append(items, Item{
 						Name:   filepath.Base(d) + "/" + name,
 						Path:   p,
-						Action: "ディレクトリ削除",
+						Action: "remove directory",
 						Delete: removeAllFn(p),
 					})
 				}
@@ -38,7 +38,7 @@ func brewSource() Source {
 	return Source{
 		ID:   "brew",
 		Name: "Homebrew",
-		Desc: "brew cleanup で古いバージョンとダウンロードキャッシュを削除",
+		Desc: "Remove old versions and the download cache with brew cleanup",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			if !hasCmd("brew") {
 				return nil, nil
@@ -52,7 +52,7 @@ func brewSource() Source {
 				{
 					Name:   "brew cleanup --prune=all -s",
 					Path:   dir,
-					Note:   "キャッシュ全体 + 古い formula/cask (サイズはキャッシュ分のみ)",
+					Note:   "whole cache + old formulae/casks (size shows cache only)",
 					Action: "brew cleanup --prune=all -s",
 					Delete: runFn(home(), "brew", "cleanup", "--prune=all", "-s"),
 				},
@@ -82,8 +82,8 @@ var browsers = []browser{
 func browserSource() Source {
 	return Source{
 		ID:   "browser",
-		Name: "ブラウザキャッシュ",
-		Desc: "~/Library/Caches 内の各ブラウザ・各プロファイルのキャッシュ (起動中のブラウザは終了してから削除推奨)",
+		Name: "Browser caches",
+		Desc: "Per-profile browser caches in ~/Library/Caches (quit the browser before deleting)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			caches := homePath("Library", "Caches")
 			var items []Item
@@ -101,11 +101,11 @@ func browserSource() Source {
 							it := Item{
 								Name:   label + ": " + prof,
 								Path:   p,
-								Action: "プロファイルのキャッシュディレクトリの中身を削除",
+								Action: "remove contents of the profile cache directory",
 								Delete: removeContentsFn(p),
 							}
 							if running {
-								it.Note, it.Warn = b.process+" 起動中", true
+								it.Note, it.Warn = b.process+" is running", true
 							}
 							items = append(items, it)
 						}
@@ -123,7 +123,7 @@ func libraryCachesSource() Source {
 	return Source{
 		ID:   "library-caches",
 		Name: "~/Library/Caches",
-		Desc: "開発ツール等のキャッシュ (可能なものは各ツールのコマンドで削除)",
+		Desc: "Caches of developer tools and apps (deleted with each tool's command where available)",
 		Scan: func(ctx context.Context) ([]Item, error) {
 			c := func(elem ...string) string { return homePath(append([]string{"Library", "Caches"}, elem...)...) }
 			var items []Item
@@ -151,9 +151,9 @@ func libraryCachesSource() Source {
 			}
 			for _, b := range builds {
 				p := filepath.Join(pw, b)
-				it := Item{Name: "ms-playwright/" + b, Path: p, Action: "ディレクトリ削除", Delete: removeAllFn(p)}
+				it := Item{Name: "ms-playwright/" + b, Path: p, Action: "remove directory", Delete: removeAllFn(p)}
 				if kind, rev, ok := cutLast(b, "-"); ok && newest[kind] == rev {
-					it.Note = "最新"
+					it.Note = "latest"
 				}
 				add(it)
 			}
@@ -165,12 +165,12 @@ func libraryCachesSource() Source {
 					goCache = strings.TrimSpace(out)
 				}
 			}
-			it := Item{Name: "go-build", Path: goCache, Note: "Go のビルドキャッシュ"}
+			it := Item{Name: "go-build", Path: goCache, Note: "Go build cache"}
 			it.Action, it.Delete = cmdOrRemove(removeContentsFn(goCache), "go", "clean", "-cache")
 			add(it)
 
 			// lima
-			it = Item{Name: "lima/download", Path: c("lima", "download"), Note: "VM イメージ"}
+			it = Item{Name: "lima/download", Path: c("lima", "download"), Note: "VM images"}
 			it.Action, it.Delete = cmdOrRemove(removeContentsFn(it.Path), "limactl", "prune")
 			add(it)
 
@@ -185,12 +185,12 @@ func libraryCachesSource() Source {
 					return nil
 				}
 			} else {
-				it.Action, it.Delete = "キャッシュディレクトリの中身を削除", removeContentsFn(it.Path)
+				it.Action, it.Delete = "remove contents of the cache directory", removeContentsFn(it.Path)
 			}
 			add(it)
 
 			// mise
-			it = Item{Name: "mise", Path: c("mise"), Note: "ダウンロードキャッシュ"}
+			it = Item{Name: "mise", Path: c("mise"), Note: "download cache"}
 			it.Action, it.Delete = cmdOrRemove(removeContentsFn(it.Path), "mise", "cache", "clear")
 			add(it)
 
@@ -201,22 +201,22 @@ func libraryCachesSource() Source {
 				if name == "virtualenvs" {
 					for _, venv := range subdirs(p) {
 						vp := filepath.Join(p, venv)
-						add(Item{Name: "pypoetry/virtualenvs/" + venv, Path: vp, Note: "poetry install で再作成", Warn: true, Action: "ディレクトリ削除", Delete: removeAllFn(vp)})
+						add(Item{Name: "pypoetry/virtualenvs/" + venv, Path: vp, Note: "recreated by poetry install", Warn: true, Action: "remove directory", Delete: removeAllFn(vp)})
 					}
 					continue
 				}
-				add(Item{Name: "pypoetry/" + name, Path: p, Action: "ディレクトリ削除", Delete: removeAllFn(p)})
+				add(Item{Name: "pypoetry/" + name, Path: p, Action: "remove directory", Delete: removeAllFn(p)})
 			}
 
 			// simple caches
 			for _, s := range []struct{ name, note, process string }{
 				{"disktree", "", ""},
-				{"pnpm", "メタデータキャッシュ", ""},
+				{"pnpm", "metadata cache", ""},
 				{"us.zoom.xos", "Zoom", "zoom.us"},
 			} {
-				it := Item{Name: s.name, Path: c(s.name), Note: s.note, Action: "キャッシュディレクトリの中身を削除", Delete: removeContentsFn(c(s.name))}
+				it := Item{Name: s.name, Path: c(s.name), Note: s.note, Action: "remove contents of the cache directory", Delete: removeContentsFn(c(s.name))}
 				if s.process != "" && processRunning(ctx, s.process) {
-					it.Note, it.Warn = s.process+" 起動中", true
+					it.Note, it.Warn = s.process+" is running", true
 				}
 				add(it)
 			}

@@ -19,15 +19,15 @@ var version = "dev"
 
 func main() {
 	var (
-		dryRun  = flag.Bool("dry-run", false, "削除せずに対象の確認だけを行う")
-		list    = flag.Bool("list", false, "TUI を起動せずに削除候補を一覧表示する")
-		only    = flag.String("only", "", "対象カテゴリをカンマ区切りで指定 (例: npm,mise)")
-		showVer = flag.Bool("version", false, "バージョンを表示")
+		dryRun  = flag.Bool("dry-run", false, "show what would be deleted without deleting anything")
+		list    = flag.Bool("list", false, "print deletion candidates without starting the TUI")
+		only    = flag.String("only", "", "comma separated list of categories (e.g. npm,mise)")
+		showVer = flag.Bool("version", false, "print version")
 	)
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: stel [flags]\n\nFlags:\n")
 		flag.PrintDefaults()
-		fmt.Fprintf(os.Stderr, "\nカテゴリ: ")
+		fmt.Fprintf(os.Stderr, "\nCategories: ")
 		var ids []string
 		for _, s := range source.All() {
 			ids = append(ids, s.ID)
@@ -116,5 +116,5 @@ func printList(ctx context.Context, sources []source.Source) {
 			fmt.Println(line)
 		}
 	}
-	fmt.Printf("\n合計: %s\n", source.FormatSize(total))
+	fmt.Printf("\nTotal: %s\n", source.FormatSize(total))
 }

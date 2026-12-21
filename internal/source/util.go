@@ -224,7 +224,7 @@ func cmdOrRemove(fallback func(context.Context) error, name string, args ...stri
 	if hasCmd(name) {
 		return name + " " + strings.Join(args, " "), runFn(home(), name, args...)
 	}
-	return "ファイル削除", fallback
+	return "remove files", fallback
 }
 
 func lastLine(s string) string {

@@ -15,7 +15,7 @@ import (
 
 func fakeSource(dir string) source.Source {
 	return source.Source{
-		ID: "fake", Name: "テスト", Desc: "fake source",
+		ID: "fake", Name: "Test", Desc: "fake source",
 		Scan: func(ctx context.Context) ([]source.Item, error) {
 			var items []source.Item
 			entries, _ := os.ReadDir(dir)
@@ -26,7 +26,7 @@ func fakeSource(dir string) source.Source {
 					Delete: func(context.Context) error { return os.RemoveAll(p) },
 				})
 			}
-			items = append(items, source.Item{Name: "locked", Size: 5, Locked: true, Note: "使用中"})
+			items = append(items, source.Item{Name: "locked", Size: 5, Locked: true, Note: "in use"})
 			return items, nil
 		},
 	}
@@ -86,18 +86,18 @@ func setup(t *testing.T, dryRun bool) (*Model, string) {
 
 func TestDeleteFlow(t *testing.T) {
 	m, dir := setup(t, false)
-	if v := view(m); !strings.Contains(v, "テスト") || !strings.Contains(v, "3.0 kB") {
+	if v := view(m); !strings.Contains(v, "Test") || !strings.Contains(v, "3.0 kB") {
 		t.Fatalf("category view:\n%s", v)
 	}
 	press(t, m, "enter", "space", "space")
 	v := view(m)
-	if !strings.Contains(v, "選択: 2 件 / 2.0 kB") {
+	if !strings.Contains(v, "Selected: 2 items / 2.0 kB") {
 		t.Fatalf("items view:\n%s", v)
 	}
 	t.Logf("items view:\n%s", v)
 	press(t, m, "d")
 	v = view(m)
-	if !strings.Contains(v, "2 件 (2.0 kB) を削除しますか?") {
+	if !strings.Contains(v, "Delete 2 items (2.0 kB)?") {
 		t.Fatalf("confirm view:\n%s", v)
 	}
 	t.Logf("confirm view:\n%s", v)
@@ -107,7 +107,7 @@ func TestDeleteFlow(t *testing.T) {
 		t.Fatalf("unexpected remaining files: %v", entries)
 	}
 	v = view(m)
-	if !strings.Contains(v, "2 件を処理") || len(m.cats[0].items) != 2 {
+	if !strings.Contains(v, "Deleted 2 items") || len(m.cats[0].items) != 2 {
 		t.Fatalf("after delete:\n%s", v)
 	}
 }
