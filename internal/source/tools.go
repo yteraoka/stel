@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -278,11 +279,36 @@ func uvSource() Source {
 			if !hasCmd("uv") {
 				return []Item{{Name: "whole cache", Path: dir, Size: size, Action: "remove contents of the cache directory", Delete: removeContentsFn(dir)}}, nil
 			}
-			return []Item{
-				{Name: "uv cache clean (everything)", Path: dir, Size: size, Action: "uv cache clean", Delete: runFn(home(), "uv", "cache", "clean")},
-				{Name: "uv cache prune (unused only)", Path: dir, Note: "size unknown until run", Action: "uv cache prune", Delete: runFn(home(), "uv", "cache", "prune")},
-			}, nil
+			items := []Item{
+				{Name: "uv cache clean (everything)", Path: dir, Size: size, Action: "uv cache clean", Delete: uvCacheFn("clean")},
+				{Name: "uv cache prune (unused only)", Path: dir, Note: "size unknown until run", Action: "uv cache prune", Delete: uvCacheFn("prune")},
+			}
+			// uv waits forever while another uv process (e.g. a long-running
+			// `uv run`) holds the cache, so flag it before deleting.
+			if ps := processes(ctx, "uv"); len(ps) > 0 {
+				for i := range items {
+					items[i].Note, items[i].Warn = "cache in use by "+describeProcesses(ps), true
+				}
+			}
+			return items, nil
 		},
+	}
+}
+
+// uvInUseMessage is printed by uv when another uv process holds the cache.
+const uvInUseMessage = "Cache is currently in-use"
+
+// uvCacheFn runs `uv cache <sub>` but fails immediately instead of waiting
+// when the cache is in use by another uv process.
+func uvCacheFn(sub string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		return runAbortOn(ctx, home(), "uv", []string{"cache", sub}, []string{uvInUseMessage}, func() error {
+			msg := "the uv cache is in use by another uv process"
+			if ps := processes(ctx, "uv"); len(ps) > 0 {
+				msg += ": " + describeProcesses(ps)
+			}
+			return errors.New(msg + "; stop it and retry")
+		})
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -141,5 +142,58 @@ func TestDryRunAndLocked(t *testing.T) {
 	press(t, m, "esc")
 	if m.mode != modeCategories {
 		t.Fatalf("mode = %v", m.mode)
+	}
+}
+
+func TestCancelDelete(t *testing.T) {
+	started := make(chan struct{}, 1)
+	var deleted []string
+	src := source.Source{
+		ID: "slow", Name: "Slow", Desc: "slow source",
+		Scan: func(ctx context.Context) ([]source.Item, error) {
+			return []source.Item{
+				{Name: "blocking", Size: 10, Delete: func(ctx context.Context) error {
+					started <- struct{}{}
+					<-ctx.Done() // like uv waiting for the cache lock
+					return ctx.Err()
+				}},
+				{Name: "next", Size: 5, Delete: func(context.Context) error {
+					deleted = append(deleted, "next")
+					return nil
+				}},
+			}, nil
+		},
+	}
+	m := New(context.Background(), []source.Source{src}, false)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	run(t, m, m.Init())
+	press(t, m, "enter", "a", "d")
+
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	<-started
+	if m.mode != modeDeleting || !strings.Contains(view(m), "esc cancel") {
+		t.Fatalf("not deleting:\n%s", view(m))
+	}
+
+	press(t, m, "esc")
+	if v := view(m); !strings.Contains(v, "canceling...") {
+		t.Fatalf("view:\n%s", v)
+	}
+	select {
+	case msg := <-done:
+		_, next := m.Update(msg)
+		run(t, m, next)
+	case <-time.After(5 * time.Second):
+		t.Fatal("delete was not canceled")
+	}
+
+	if len(deleted) != 0 {
+		t.Fatalf("remaining items should be skipped, deleted %v", deleted)
+	}
+	v := view(m)
+	if m.mode != modeItems || !strings.Contains(v, "Canceled. Deleted 0 items") || !strings.Contains(v, "1 skipped") || !strings.Contains(v, "blocking: canceled") {
+		t.Fatalf("after cancel:\n%s", v)
 	}
 }

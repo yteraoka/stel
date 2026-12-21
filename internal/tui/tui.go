@@ -3,6 +3,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -58,11 +59,13 @@ type Model struct {
 	frame         int
 
 	// deletion
-	queue   []int
-	done    int
-	failed  []string
-	freed   int64
-	message string
+	queue    []int
+	cancel   context.CancelFunc // cancels the running deletion
+	canceled bool
+	done     int
+	failed   []string
+	freed    int64
+	message  string
 }
 
 type scanDoneMsg struct {
@@ -166,7 +169,12 @@ func (m *Model) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.mode = modeItems
 		}
 	case modeDeleting:
-		// ignore keys until finished
+		if key == "esc" && !m.canceled {
+			m.canceled = true
+			if m.cancel != nil {
+				m.cancel()
+			}
+		}
 	}
 	return m, nil
 }
@@ -267,7 +275,7 @@ func (m *Model) startDelete() (tea.Model, tea.Cmd) {
 		m.mode = modeItems
 		return m, nil
 	}
-	m.mode, m.queue, m.done, m.failed, m.freed = modeDeleting, idx, 0, nil, 0
+	m.mode, m.queue, m.done, m.failed, m.freed, m.canceled = modeDeleting, idx, 0, nil, 0, false
 	return m, m.deleteNext()
 }
 
@@ -277,8 +285,10 @@ func (m *Model) deleteNext() tea.Cmd {
 	}
 	i := m.queue[0]
 	it := m.cats[m.cursor].items[i]
-	ctx := m.ctx
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancel = cancel
 	return func() tea.Msg {
+		defer cancel()
 		var err error
 		if it.Delete == nil {
 			err = fmt.Errorf("no delete method defined")
@@ -294,16 +304,29 @@ func (m *Model) onDeleted(msg deletedMsg) (tea.Model, tea.Cmd) {
 	it := c.items[msg.idx]
 	m.queue = m.queue[1:]
 	m.done++
-	if msg.err != nil {
+	switch {
+	case m.canceled && errors.Is(msg.err, context.Canceled):
+		m.failed = append(m.failed, it.Name+": canceled")
+	case msg.err != nil:
 		m.failed = append(m.failed, fmt.Sprintf("%s: %v", it.Name, msg.err))
-	} else {
+	default:
 		m.freed += it.Size
+	}
+	skipped := 0
+	if m.canceled {
+		skipped, m.queue = len(m.queue), nil
 	}
 	if len(m.queue) > 0 {
 		return m, m.deleteNext()
 	}
-	m.mode = modeItems
+	m.mode, m.cancel = modeItems, nil
 	m.message = fmt.Sprintf("Deleted %s, freed about %s", plural(m.done-len(m.failed), "item"), source.FormatSize(m.freed))
+	if m.canceled {
+		m.message = "Canceled. " + m.message
+		if skipped > 0 {
+			m.message += fmt.Sprintf(", %d skipped", skipped)
+		}
+	}
 	if len(m.failed) > 0 {
 		m.message += fmt.Sprintf(", %d failed:\n  %s", len(m.failed), strings.Join(m.failed, "\n  "))
 	}
@@ -517,6 +540,9 @@ func (m *Model) viewItems() string {
 	}
 	if m.mode == modeDeleting {
 		status = warnStyle.Render(fmt.Sprintf("%s deleting... (%d/%d) %s", m.spinner(), m.done+1, m.done+len(m.queue), c.items[m.queue[0]].Name))
+		if m.canceled {
+			status = warnStyle.Render(fmt.Sprintf("%s canceling... waiting for %s to stop", m.spinner(), c.items[m.queue[0]].Name))
+		}
 	}
 	b.WriteString(status + "\n")
 	if m.message != "" {
@@ -528,7 +554,11 @@ func (m *Model) viewItems() string {
 		}
 		b.WriteString(style.Render(m.message) + "\n")
 	}
-	b.WriteString(helpStyle.Render("space select  a select all  A clear  d delete  r rescan  esc back"))
+	if m.mode == modeDeleting {
+		b.WriteString(helpStyle.Render("esc cancel"))
+	} else {
+		b.WriteString(helpStyle.Render("space select  a select all  A clear  d delete  r rescan  esc back"))
+	}
 	return b.String()
 }
 
