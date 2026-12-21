@@ -1,0 +1,32 @@
+name: tagpr
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  tagpr:
+    runs-on: ubuntu-latest
+    steps:
+      # Use a GitHub App token so that the tag pushed by tagpr triggers release.yaml
+      - uses: actions/create-github-app-token@v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.TAGPR_APP_ID }}
+          private-key: ${{ secrets.TAGPR_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: Songmu/tagpr@v1.22.1
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

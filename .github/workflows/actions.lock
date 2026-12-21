@@ -8,6 +8,15 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'golang/govulncheck-action@v1.1.0'
         - 'golangci/golangci-lint-action@v10.0.0'
+    '.github/workflows/release.yaml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.5.0'
+        - 'actions/setup-go@v7.1.0'
+        - 'goreleaser/goreleaser-action@v7.3.0'
+    '.github/workflows/tagpr.yaml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.5.0'
+        - 'songmu/tagpr@v1.22.1'
 dependencies:
     'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd':
         ref: 'v6.0.2'
@@ -19,6 +28,11 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/create-github-app-token@v3.5.0':
+        ref: 'v3.5.0'
+        commit: 'sha1-acaece7d8da19e4b5d04e168913c70a76932682e'
+        owner_id: 44036562
+        repo_id: 642580244
     'actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5':
         ref: 'v6.2.0'
         commit: 'sha1-7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5'
@@ -42,3 +56,13 @@ dependencies:
         commit: 'sha1-7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6'
         owner_id: 35628013
         repo_id: 232539879
+    'goreleaser/goreleaser-action@v7.3.0':
+        ref: 'v7.3.0'
+        commit: 'sha1-a4f02ab5355a589de60d917a659ce617ed19b3de'
+        owner_id: 24697112
+        repo_id: 209873006
+    'songmu/tagpr@v1.22.1':
+        ref: 'v1.22.1'
+        commit: 'sha1-73186501bab29a71f1a712b7b2268ee84ba29ed4'
+        owner_id: 177122
+        repo_id: 524603982

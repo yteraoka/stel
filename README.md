@@ -4,6 +4,22 @@ A TUI tool to select and delete unneeded files and folders using each tool's pro
 
 ## Install
 
+### Homebrew
+
+```sh
+brew tap yteraoka/cask
+brew trust yteraoka/cask
+brew install --cask stel
+```
+
+### mise
+
+```sh
+mise use -g github:yteraoka/stel
+```
+
+### go install
+
 ```sh
 go install github.com/yteraoka/stel@latest
 ```
