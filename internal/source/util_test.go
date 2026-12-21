@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCompareVersions(t *testing.T) {
 	tests := []struct {
 		a, b string
@@ -49,8 +56,8 @@ func TestRemoveAllReadOnly(t *testing.T) {
 func TestRemoveContentsAndEmptyParents(t *testing.T) {
 	dir := t.TempDir()
 	cache := filepath.Join(dir, "cache")
-	os.MkdirAll(filepath.Join(cache, "x", "y"), 0o755)
-	os.WriteFile(filepath.Join(cache, "f"), []byte("data"), 0o644)
+	must(t, os.MkdirAll(filepath.Join(cache, "x", "y"), 0o755))
+	must(t, os.WriteFile(filepath.Join(cache, "f"), []byte("data"), 0o644))
 	if DiskUsage(context.Background(), cache) == 0 {
 		t.Fatal("size should be > 0")
 	}
@@ -62,9 +69,9 @@ func TestRemoveContentsAndEmptyParents(t *testing.T) {
 	}
 
 	repo := filepath.Join(dir, "root", "host", "owner", "repo")
-	os.MkdirAll(repo, 0o755)
-	os.MkdirAll(filepath.Join(dir, "root", "host", "other"), 0o755)
-	removeAll(repo)
+	must(t, os.MkdirAll(repo, 0o755))
+	must(t, os.MkdirAll(filepath.Join(dir, "root", "host", "other"), 0o755))
+	must(t, removeAll(repo))
 	removeEmptyParents(repo, filepath.Join(dir, "root"))
 	if exists(filepath.Join(dir, "root", "host", "owner")) {
 		t.Fatal("empty parent not removed")
@@ -77,7 +84,7 @@ func TestRemoveContentsAndEmptyParents(t *testing.T) {
 func TestTerraformPluginCacheDir(t *testing.T) {
 	dir := t.TempDir()
 	rc := filepath.Join(dir, "terraformrc")
-	os.WriteFile(rc, []byte("plugin_cache_dir = \"$HOME/.terraform.d/plugin-cache\"\n"), 0o644)
+	must(t, os.WriteFile(rc, []byte("plugin_cache_dir = \"$HOME/.terraform.d/plugin-cache\"\n"), 0o644))
 	t.Setenv("TF_PLUGIN_CACHE_DIR", "")
 	t.Setenv("TF_CLI_CONFIG_FILE", rc)
 	t.Setenv("HOME", dir)
@@ -95,8 +102,8 @@ func TestTerraformCacheKeepsNewest(t *testing.T) {
 	dir := t.TempDir()
 	for _, v := range []string{"5.9.0", "5.10.0", "4.67.0"} {
 		p := filepath.Join(dir, "registry.terraform.io", "hashicorp", "aws", v, "darwin_arm64")
-		os.MkdirAll(p, 0o755)
-		os.WriteFile(filepath.Join(p, "bin"), []byte("x"), 0o755)
+		must(t, os.MkdirAll(p, 0o755))
+		must(t, os.WriteFile(filepath.Join(p, "bin"), []byte("x"), 0o755))
 	}
 	t.Setenv("TF_PLUGIN_CACHE_DIR", dir)
 	items, err := terraformCacheSource().Scan(context.Background())
