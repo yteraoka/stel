@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode"
 )
 
@@ -144,6 +145,11 @@ func removeAll(path string) error {
 
 // removeContents removes everything inside dir but keeps dir itself.
 func removeContents(dir string) error {
+	return removeContentsCtx(context.Background(), dir)
+}
+
+// removeContentsCtx is removeContents that stops between entries when ctx is canceled.
+func removeContentsCtx(ctx context.Context, dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -153,6 +159,9 @@ func removeContents(dir string) error {
 	}
 	var errs []error
 	for _, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
 		if err := removeAll(filepath.Join(dir, e.Name())); err != nil {
 			errs = append(errs, err)
 		}
@@ -165,7 +174,7 @@ func removeAllFn(path string) func(context.Context) error {
 }
 
 func removeContentsFn(dir string) func(context.Context) error {
-	return func(context.Context) error { return removeContents(dir) }
+	return func(ctx context.Context) error { return removeContentsCtx(ctx, dir) }
 }
 
 // removeEmptyParents removes empty parent directories of path up to (not including) stop.
@@ -206,6 +215,9 @@ func combined(ctx context.Context, dir, name string, args ...string) (string, er
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "CLICOLOR=0")
 	out, err := cmd.CombinedOutput()
+	if err != nil && ctx.Err() != nil {
+		return string(out), ctx.Err()
+	}
 	if err != nil {
 		return string(out), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, lastLine(string(out)))
 	}
@@ -334,6 +346,95 @@ func FormatSize(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "kMGTPE"[exp])
+}
+
+type process struct {
+	PID     int
+	Command string
+}
+
+// processes returns the running processes whose executable name is exactly name.
+func processes(ctx context.Context, name string) []process {
+	if !hasCmd("pgrep") {
+		return nil
+	}
+	out, err := output(ctx, home(), "pgrep", "-x", name)
+	if err != nil {
+		return nil
+	}
+	var ps []process
+	for _, f := range strings.Fields(out) {
+		pid, err := strconv.Atoi(f)
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		cmd, _ := output(ctx, home(), "ps", "-o", "command=", "-p", f)
+		ps = append(ps, process{PID: pid, Command: strings.ReplaceAll(strings.TrimSpace(cmd), home(), "~")})
+	}
+	return ps
+}
+
+func describeProcesses(ps []process) string {
+	var s []string
+	for _, p := range ps {
+		s = append(s, fmt.Sprintf("PID %d (%s)", p.PID, p.Command))
+	}
+	return strings.Join(s, ", ")
+}
+
+// abortWriter collects command output and cancels the command as soon as
+// the output contains one of the patterns.
+type abortWriter struct {
+	mu       sync.Mutex
+	buf      bytes.Buffer
+	patterns []string
+	matched  bool
+	cancel   context.CancelFunc
+}
+
+func (w *abortWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf.Write(p)
+	if !w.matched {
+		for _, pat := range w.patterns {
+			if bytes.Contains(w.buf.Bytes(), []byte(pat)) {
+				w.matched = true
+				w.cancel()
+				break
+			}
+		}
+	}
+	return len(p), nil
+}
+
+// runAbortOn runs a command and kills it as soon as its output contains one
+// of patterns (e.g. a message saying it is waiting for a lock), returning
+// the error from onAbort instead of waiting forever.
+func runAbortOn(ctx context.Context, dir, name string, args, patterns []string, onAbort func() error) error {
+	cmdCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	w := &abortWriter{patterns: patterns, cancel: cancel}
+	cmd := exec.CommandContext(cmdCtx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "NO_COLOR=1", "CLICOLOR=0")
+	cmd.Stdout = w
+	cmd.Stderr = w
+	cmd.WaitDelay = 2 * time.Second
+	err := cmd.Run()
+
+	w.mu.Lock()
+	matched, out := w.matched, w.buf.String()
+	w.mu.Unlock()
+	switch {
+	case matched:
+		return onAbort()
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		return fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, lastLine(out))
+	}
+	return nil
 }
 
 // processRunning reports whether a process with the exact name is running.
